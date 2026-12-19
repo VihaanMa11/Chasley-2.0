@@ -1,0 +1,179 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import { deliveries, memberships, notifications, taskWatchers, users, webhooks } from "@/db/schema";
+import { NOTIFY_EVENT_LABEL, type Channel, type Frequency, type NotifyEvent, type WorkspaceSettings } from "@/lib/types";
+
+export type Q = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export type TaskLite = {
+  id: string;
+  workspaceId: string;
+  seqNo: number;
+  title: string;
+  assignerId: string;
+  assigneeId: string;
+  frequency: Frequency;
+  status: string;
+  dueAt: Date;
+  priority?: string;
+};
+
+export function channelEnabled(settings: WorkspaceSettings, ch: Channel): boolean {
+  if (ch === "email") return settings.notifyEmail;
+  if (ch === "push") return settings.notifyPush;
+  return settings.notifyWhatsapp && !!settings.whatsapp?.phoneNumberId;
+}
+
+export const taskUrl = (seqNo: number) => `${process.env.APP_URL ?? ""}/tasks/my?task=${seqNo}`;
+
+/**
+ * Fan out a task event: an in-app notification for every person involved (except whoever did it),
+ * external-channel deliveries per the channel matrix and the role × frequency matrix, and webhooks.
+ */
+export async function emitTaskEvent(
+  q: Q,
+  args: {
+    settings: WorkspaceSettings;
+    event: NotifyEvent;
+    task: TaskLite;
+    actorId: string | null;
+    comment?: string | null;
+    mentionIds?: string[];
+    extraUserIds?: string[];
+  },
+) {
+  const { settings, event, task, actorId } = args;
+  const watcherRows = await q
+    .select({ userId: taskWatchers.userId })
+    .from(taskWatchers)
+    .where(eq(taskWatchers.taskId, task.id));
+  const ids = new Set<string>([
+    task.assigneeId,
+    task.assignerId,
+    ...watcherRows.map((w) => w.userId),
+    ...(args.mentionIds ?? []),
+    ...(args.extraUserIds ?? []),
+  ]);
+  if (actorId) ids.delete(actorId);
+
+  let actorName = "System";
+  if (actorId) {
+    const [a] = await q.select({ f: users.firstName, l: users.lastName }).from(users).where(eq(users.id, actorId));
+    if (a) actorName = `${a.f} ${a.l}`.trim();
+  }
+  const title = `${NOTIFY_EVENT_LABEL[event]} · T-${task.seqNo} ${task.title}`;
+  const body = args.comment ? `${actorName}: ${args.comment}` : `by ${actorName}`;
+
+  if (ids.size) {
+    const recipients = await q
+      .select({ userId: memberships.userId, role: memberships.role })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.workspaceId, task.workspaceId),
+          inArray(memberships.userId, [...ids]),
+          isNull(memberships.deletedAt),
+          eq(memberships.status, "active"),
+        ),
+      );
+    if (recipients.length) {
+      await q.insert(notifications).values(
+        recipients.map((r) => ({
+          workspaceId: task.workspaceId,
+          userId: r.userId,
+          event,
+          taskId: task.id,
+          actorId,
+          title,
+          body,
+        })),
+      );
+      const channels = (settings.channelMatrix[event] ?? []).filter((c) => channelEnabled(settings, c));
+      const rows = recipients.flatMap((r) => {
+        const freqs = settings.frequencyMatrix[r.role]?.[event];
+        if (freqs && !freqs.includes(task.frequency)) return [];
+        return channels.map((channel) => ({
+          workspaceId: task.workspaceId,
+          userId: r.userId,
+          channel,
+          event,
+          payload: { title, body, taskId: task.id, seqNo: task.seqNo, url: taskUrl(task.seqNo) },
+        }));
+      });
+      if (rows.length) await q.insert(deliveries).values(rows);
+    }
+  }
+
+  const hooks = await q
+    .select()
+    .from(webhooks)
+    .where(and(eq(webhooks.workspaceId, task.workspaceId), eq(webhooks.active, true)));
+  const targeted = hooks.filter((h) => h.events.length === 0 || h.events.includes(event));
+  if (targeted.length) {
+    await q.insert(deliveries).values(
+      targeted.map((h) => ({
+        workspaceId: task.workspaceId,
+        userId: null,
+        channel: "webhook",
+        event,
+        payload: {
+          webhookId: h.id,
+          body: {
+            event,
+            occurredAt: new Date().toISOString(),
+            actor: actorId ? { id: actorId, name: actorName } : null,
+            comment: args.comment ?? null,
+            task: {
+              id: task.id,
+              number: `T-${task.seqNo}`,
+              title: task.title,
+              status: task.status,
+              priority: task.priority ?? null,
+              frequency: task.frequency,
+              dueAt: task.dueAt.toISOString(),
+              assigneeId: task.assigneeId,
+              assignerId: task.assignerId,
+            },
+          },
+        },
+      })),
+    );
+  }
+}
+
+/** A plain in-app notification plus external deliveries, for reminders and digests. */
+export async function notifyUser(
+  q: Q,
+  args: {
+    settings: WorkspaceSettings;
+    workspaceId: string;
+    userId: string;
+    event: string;
+    title: string;
+    body?: string | null;
+    taskId?: string | null;
+    channels: Channel[];
+    url?: string;
+  },
+) {
+  await q.insert(notifications).values({
+    workspaceId: args.workspaceId,
+    userId: args.userId,
+    event: args.event,
+    taskId: args.taskId ?? null,
+    actorId: null,
+    title: args.title,
+    body: args.body ?? null,
+  });
+  const chans = args.channels.filter((c) => channelEnabled(args.settings, c));
+  if (chans.length)
+    await q.insert(deliveries).values(
+      chans.map((channel) => ({
+        workspaceId: args.workspaceId,
+        userId: args.userId,
+        channel,
+        event: args.event,
+        payload: { title: args.title, body: args.body ?? "", taskId: args.taskId ?? null, url: args.url ?? process.env.APP_URL ?? "" },
+      })),
+    );
+}

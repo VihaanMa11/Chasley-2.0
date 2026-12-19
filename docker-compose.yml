@@ -1,0 +1,87 @@
+# Production deployment. See README.md → "Install on a server".
+#   cp .env.example .env   # then edit it
+#   docker compose up -d --build
+# With HTTPS on your own domain (Caddy gets the certificate automatically):
+#   docker compose --profile https up -d --build
+
+name: team-tasks
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tasks
+      POSTGRES_DB: tasks
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasks -d tasks"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: worker }
+    image: team-tasks-worker
+    command: ["node_modules/.bin/tsx", "src/db/migrate.ts"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tasks:${POSTGRES_PASSWORD}@db:5432/tasks
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: app
+      args:
+        APP_NAME: ${APP_NAME:-Team Tasks}
+    image: team-tasks-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tasks:${POSTGRES_PASSWORD}@db:5432/tasks
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      # only reachable from the server itself; put Caddy (below) or your own proxy in front
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: team-tasks-worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tasks:${POSTGRES_PASSWORD}@db:5432/tasks
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost} # set DOMAIN in .env to your real domain
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,9 @@
+node_modules
+.next
+data
+tests/e2e/out
+tests/e2e/.credentials*.json
+.env
+.env.*
+!.env.example
+*.log
