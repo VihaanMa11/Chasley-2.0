@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { categories, memberships, users, workspaces } from "@/db/schema";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/password";
 import { createSession, destroySession } from "@/lib/auth/session";
+import { STARTER_CATEGORIES } from "@/lib/starter";
 
 export type FormState = { error?: string } | undefined;
 
@@ -62,14 +63,6 @@ const setupSchema = z.object({
   email: z.email("Enter a valid email").transform((s) => s.toLowerCase()),
   password: z.string(),
 });
-
-const STARTER_CATEGORIES: [string, string][] = [
-  ["General", "#64748b"],
-  ["Operations", "#0f766e"],
-  ["Sales", "#2563eb"],
-  ["Accounts", "#a16207"],
-  ["Admin", "#7c3aed"],
-];
 
 export async function setup(_: FormState, form: FormData): Promise<FormState> {
   if (!(await needsSetup())) return { error: "This workspace is already set up. Sign in instead." };

@@ -336,6 +336,24 @@ export async function canViewTask(q: Q, actor: Actor, t: typeof tasks.$inferSele
   return false;
 }
 
+/**
+ * Whether `actor` may open an uploaded file. A file attached to a task opens only for people who
+ * can see that task (or, when the same file is on several tasks, one of them). Other files in the
+ * workspace, such as profile photos, group pictures and uploads not saved to anything yet, open for
+ * every member: their names are random and only shown to people meant to see them.
+ */
+export async function canOpenFile(actor: Actor, storageKey: string): Promise<boolean> {
+  if (!storageKey.startsWith(`${actor.workspaceId}/`)) return false;
+  const onTasks = await db
+    .select({ task: tasks })
+    .from(taskAttachments)
+    .innerJoin(tasks, eq(tasks.id, taskAttachments.taskId))
+    .where(and(eq(taskAttachments.storageKey, storageKey), eq(tasks.workspaceId, actor.workspaceId)));
+  if (!onTasks.length) return true;
+  for (const { task } of onTasks) if (await canViewTask(db, actor, task)) return true;
+  return false;
+}
+
 const isParticipant = (actor: Actor, t: { assigneeId: string; assignerId: string }) =>
   t.assigneeId === actor.userId || t.assignerId === actor.userId;
 

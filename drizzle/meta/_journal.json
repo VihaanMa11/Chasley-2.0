@@ -8,6 +8,13 @@
       "when": 1797588871583,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797706606125,
+      "tag": "0001_attachment_storage_key_idx",
+      "breakpoints": true
     }
   ]
 }

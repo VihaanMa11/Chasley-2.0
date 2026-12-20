@@ -363,7 +363,7 @@ export const taskAttachments = pgTable(
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [index("attachments_task_idx").on(t.taskId)],
+  (t) => [index("attachments_task_idx").on(t.taskId), index("attachments_storage_key_idx").on(t.storageKey)],
 );
 
 export const taskReminders = pgTable(

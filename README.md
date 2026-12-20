@@ -6,6 +6,8 @@ It runs on your own server with Docker: no per-user subscription.
 
 ## What it does
 
+The full guide to every feature, rule and setting is in [`docs/OVERVIEW.md`](docs/OVERVIEW.md).
+
 - **Tasks**: assign to one or many people (each gets their own copy), due date and time, priority,
   category, tags, people kept "in loop", checklist, sub tasks, files / photos / voice notes / links.
   Status flow Pending → In progress → Completed (re-open any time). *Overdue* is worked out automatically.
@@ -41,6 +43,13 @@ docker compose up -d --build
 Open the site: the first visit asks for the company name and creates the first admin account. Then add
 your team under **My Team** (or upload them from a CSV), and set categories, holidays and notification
 rules under **Settings**.
+
+To look around with made-up people and tasks first, run this instead of the first-visit setup, on the
+new, empty database (it refuses once anyone has signed up, and prints the demo logins):
+
+```bash
+docker compose run --rm worker node_modules/.bin/tsx scripts/seed-demo.ts
+```
 
 ### Email, WhatsApp and push
 

@@ -15,7 +15,7 @@ stores only its SHA-256 hash. Send it as a bearer token:
 
 ```bash
 export TASKS_URL=https://tasks.example.com
-export TASKS_KEY=tk_...            # your key
+export TASKS_KEY=tt_...            # your key
 curl -H "Authorization: Bearer $TASKS_KEY" "$TASKS_URL/api/v1/tasks"
 ```
 
@@ -214,8 +214,9 @@ webhooks.
 
 ## Webhooks
 
-Add a webhook under **Settings → Integrations → Webhooks** with a URL, an optional list of events
-(empty = all) and a secret. The server POSTs one JSON request per event.
+Add a webhook under **Settings → Integrations → Webhooks** with a name, an https URL and the events it
+should receive (at least one). The server generates the signing secret and shows it once; you can
+generate a new one at any time. The server POSTs one JSON request per event.
 
 Events: `task_created`, `task_edited`, `task_comment`, `task_in_progress`, `task_completed`,
 `task_reopened`.

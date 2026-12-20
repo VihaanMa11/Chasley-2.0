@@ -1,0 +1,1 @@
+CREATE INDEX "attachments_storage_key_idx" ON "task_attachments" USING btree ("storage_key");

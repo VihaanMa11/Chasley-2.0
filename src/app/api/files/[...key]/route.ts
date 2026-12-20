@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrent } from "@/lib/current";
 import { resolveKey } from "@/server/storage";
+import { canOpenFile } from "@/server/tasks";
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -27,8 +28,9 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/files/[...k
   if (!cur) return new NextResponse("Unauthorized", { status: 401 });
   const { key } = await ctx.params;
   const joined = key.join("/");
-  // files live under the workspace's own folder
-  if (!joined.startsWith(`${cur.workspaceId}/`)) return new NextResponse("Not found", { status: 404 });
+  // only files in the user's own workspace, and a task's files only for people who can see the task;
+  // "Not found" either way, so a refusal doesn't confirm that the file exists
+  if (!(await canOpenFile(cur, joined))) return new NextResponse("Not found", { status: 404 });
   const full = resolveKey(joined);
   if (!full) return new NextResponse("Not found", { status: 404 });
   const info = await stat(full).catch(() => null);
