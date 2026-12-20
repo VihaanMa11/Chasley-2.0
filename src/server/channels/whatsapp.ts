@@ -1,5 +1,6 @@
 import type { WorkspaceSettings } from "@/lib/types";
 import { errorCode, messageOf, type ChannelSender } from "./types";
+import { isFileDelivery, sendWhatsappFile } from "./whatsapp-files";
 import { whatsappText, xpertApiConfig, xpertApiSendText } from "./xpertapi";
 
 export const WHATSAPP_API = "https://graph.facebook.com/v21.0";
@@ -67,17 +68,22 @@ export function buildWhatsappMessage(
   };
 }
 
-/** Plain text through XpertApi. */
+/** Plain text, or one task file, through XpertApi. */
 export const sendWhatsappXpertApi: ChannelSender = async (d, ctx) => {
   const cfg = xpertApiConfig();
   if (!cfg) return { status: "skipped", reason: "WhatsApp (XpertApi) is not configured" };
   const to = whatsappRecipient(ctx.user?.countryCode, ctx.user?.phone);
   if (!to) return { status: "skipped", reason: "recipient has no usable phone number" };
+  if (isFileDelivery(d)) return sendWhatsappFile(d, ctx, cfg, to);
   return xpertApiSendText(cfg, to, whatsappText(messageOf(d)));
 };
 
-export const sendWhatsapp: ChannelSender = (d, ctx) =>
-  whatsappProvider() === "xpertapi" ? sendWhatsappXpertApi(d, ctx) : sendWhatsappMeta(d, ctx);
+export const sendWhatsapp: ChannelSender = (d, ctx) => {
+  if (whatsappProvider() === "xpertapi") return sendWhatsappXpertApi(d, ctx);
+  // Meta's approved templates are text only: never send a file's caption as if it were a message
+  if (isFileDelivery(d)) return Promise.resolve({ status: "skipped", reason: "files need XpertApi" });
+  return sendWhatsappMeta(d, ctx);
+};
 
 /** An approved template through Meta's WhatsApp Cloud API. */
 export const sendWhatsappMeta: ChannelSender = async (d, ctx) => {

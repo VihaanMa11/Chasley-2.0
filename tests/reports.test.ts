@@ -7,6 +7,9 @@ import type { Actor } from "@/server/actor";
 // does not connect until the first query). Use the local .env when there is one; the database
 // tests below only run when a database is configured.
 if (!process.env.DATABASE_URL && existsSync(".env")) process.loadEnvFile(".env");
+// .env may hold real XpertApi and SMTP credentials: tests must never send real messages
+for (const k of ["XPERTAPI_API_KEY", "XPERTAPI_USER_ID", "XPERTAPI_SESSION", "WHATSAPP_PROVIDER", "WHATSAPP_TOKEN", "SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"])
+  delete process.env[k];
 const hasDb = !!process.env.DATABASE_URL;
 process.env.DATABASE_URL ??= "postgres://nobody@127.0.0.1:1/none";
 const reports = await import("@/server/reports");

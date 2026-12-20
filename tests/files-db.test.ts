@@ -8,6 +8,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 if (!process.env.DATABASE_URL && existsSync(".env")) process.loadEnvFile(".env");
+// .env may hold real XpertApi and SMTP credentials: tests must never send real messages
+for (const k of ["XPERTAPI_API_KEY", "XPERTAPI_USER_ID", "XPERTAPI_SESSION", "WHATSAPP_PROVIDER", "WHATSAPP_TOKEN", "SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"])
+  delete process.env[k];
 const hasDb = !!process.env.DATABASE_URL;
 const suite = hasDb ? describe : describe.skip;
 

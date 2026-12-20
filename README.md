@@ -64,9 +64,10 @@ docker compose run --rm worker node_modules/.bin/tsx scripts/seed-demo.ts
   ```
 - **WhatsApp**, either of two ways, then switch it on under Settings → Notifications. Messages go to the
   mobile number on each person's profile.
-  - **XpertApi** (plain text): put the user ID and session name from your XpertApi send URL, and your API
-    key, in `XPERTAPI_USER_ID`, `XPERTAPI_SESSION` and `XPERTAPI_API_KEY`. Check it by sending yourself one
-    message (country code first, digits only):
+  - **XpertApi** (text, plus task files and photos): put the user ID and session name from your XpertApi
+    send URL, and your API key, in `XPERTAPI_USER_ID`, `XPERTAPI_SESSION` and `XPERTAPI_API_KEY`. Check it
+    by sending yourself one message (country code first, digits only; add `--file ./some.pdf` to send a
+    file instead):
 
     ```bash
     docker compose run --rm worker node_modules/.bin/tsx scripts/whatsapp-test.ts 91XXXXXXXXXX

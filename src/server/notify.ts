@@ -1,8 +1,8 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { deliveries, memberships, notifications, taskWatchers, users, webhooks } from "@/db/schema";
+import { deliveries, memberships, notifications, taskAttachments, taskWatchers, users, webhooks } from "@/db/schema";
 import { NOTIFY_EVENT_LABEL, type Channel, type Frequency, type NotifyEvent, type WorkspaceSettings } from "@/lib/types";
-import { whatsappReady } from "@/server/channels/whatsapp";
+import { whatsappProvider, whatsappReady } from "@/server/channels/whatsapp";
 
 export type Q = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -27,6 +27,30 @@ export function channelEnabled(settings: WorkspaceSettings, ch: Channel): boolea
 
 export const taskUrl = (seqNo: number) => `${process.env.APP_URL ?? ""}/tasks/my?task=${seqNo}`;
 
+/** Which uploaded files travel with an event on WhatsApp: the task's own, or those added by one update. */
+export type EventFiles = { taskFiles: true } | { updateId: string };
+
+/** At most this many files go out with one event, so a big upload doesn't flood people's chats. */
+export const MAX_FILES_PER_EVENT = 10;
+/** Files follow their text message after this long, so the text arrives first. */
+const FILE_DELAY_MS = 15_000;
+
+async function eventFiles(q: Q, taskId: string, which: EventFiles) {
+  return q
+    .select({ id: taskAttachments.id, name: taskAttachments.name })
+    .from(taskAttachments)
+    .where(
+      and(
+        eq(taskAttachments.taskId, taskId),
+        "updateId" in which ? eq(taskAttachments.updateId, which.updateId) : isNull(taskAttachments.updateId),
+        isNotNull(taskAttachments.storageKey),
+        ne(taskAttachments.kind, "link"),
+      ),
+    )
+    .orderBy(asc(taskAttachments.createdAt))
+    .limit(MAX_FILES_PER_EVENT);
+}
+
 /**
  * Fan out a task event: an in-app notification for every person involved (except whoever did it),
  * external-channel deliveries per the channel matrix and the role × frequency matrix, and webhooks.
@@ -41,6 +65,8 @@ export async function emitTaskEvent(
     comment?: string | null;
     mentionIds?: string[];
     extraUserIds?: string[];
+    /** uploaded files to send on WhatsApp after the text (XpertApi only) */
+    files?: EventFiles;
   },
 ) {
   const { settings, event, task, actorId } = args;
@@ -102,6 +128,24 @@ export async function emitTaskEvent(
         }));
       });
       if (rows.length) await q.insert(deliveries).values(rows);
+
+      // each file is its own WhatsApp message, so a failed upload is retried without resending the text
+      const waRows = rows.filter((r) => r.channel === "whatsapp");
+      if (args.files && waRows.length && whatsappProvider() === "xpertapi") {
+        const files = await eventFiles(q, task.id, args.files);
+        const start = Date.now() + FILE_DELAY_MS;
+        const fileRows = waRows.flatMap((r) =>
+          files.map((f, i) => ({
+            workspaceId: r.workspaceId,
+            userId: r.userId,
+            channel: "whatsapp",
+            event,
+            payload: { kind: "file", attachmentId: f.id, title, body: f.name, taskId: task.id, seqNo: task.seqNo, url: taskUrl(task.seqNo) },
+            nextAttemptAt: new Date(start + i * 1000),
+          })),
+        );
+        if (fileRows.length) await q.insert(deliveries).values(fileRows);
+      }
     }
   }
 

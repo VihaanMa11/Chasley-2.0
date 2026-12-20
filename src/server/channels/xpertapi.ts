@@ -31,7 +31,9 @@ export function xpertApiConfig(env: Record<string, string | undefined> = process
   return { baseUrl, userId, session, apiKey };
 }
 
-export function xpertApiUrl(cfg: Pick<XpertApiConfig, "baseUrl" | "userId" | "session">, action: "send-text"): string {
+export type XpertApiAction = "send-text" | "send-file" | "send-image" | "send-pdf";
+
+export function xpertApiUrl(cfg: Pick<XpertApiConfig, "baseUrl" | "userId" | "session">, action: XpertApiAction): string {
   return `${cfg.baseUrl}/users/${encodeURIComponent(cfg.userId)}/sessions/${encodeURIComponent(cfg.session)}/${action}`;
 }
 
@@ -90,21 +92,23 @@ function saysFailed(j: Record<string, unknown> | null): boolean {
   return j.error !== undefined && j.error !== null && j.error !== false && j.error !== "";
 }
 
-/** Send one WhatsApp text through XpertApi. */
-export async function xpertApiSendText(
+/** POST one request to XpertApi and turn its reply into a delivery result. */
+async function post(
   cfg: XpertApiConfig,
-  number: string,
-  message: string,
-  fetchImpl: FetchLike = fetch,
+  action: XpertApiAction,
+  body: string | FormData,
+  fetchImpl: FetchLike,
+  timeoutMs: number,
 ): Promise<SendResult> {
   let res: Response;
   try {
-    res = await fetchImpl(xpertApiUrl(cfg, "send-text"), {
+    res = await fetchImpl(xpertApiUrl(cfg, action), {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ apiKey: cfg.apiKey, number, message: message.slice(0, WHATSAPP_TEXT_MAX) }),
+      // FormData sets its own multipart Content-Type with the boundary
+      headers: typeof body === "string" ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+      body,
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     return { status: "retry", error: `xpertapi: ${errorCode(e)}` };
@@ -128,4 +132,75 @@ export async function xpertApiSendText(
   const transient =
     res.ok || [401, 403, 404, 408, 425, 429].includes(res.status) || res.status >= 500;
   return transient ? { status: "retry", error } : { status: "failed", error };
+}
+
+/** Send one WhatsApp text through XpertApi. */
+export function xpertApiSendText(
+  cfg: XpertApiConfig,
+  number: string,
+  message: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<SendResult> {
+  const body = JSON.stringify({ apiKey: cfg.apiKey, number, message: message.slice(0, WHATSAPP_TEXT_MAX) });
+  return post(cfg, "send-text", body, fetchImpl, 15_000);
+}
+
+/** WhatsApp's caption limit for a file or image. */
+export const WHATSAPP_CAPTION_MAX = 1024;
+/** Largest file sent over WhatsApp from here (WhatsApp allows 100 MB for documents, less for images). */
+export const WHATSAPP_FILE_MAX_BYTES = 100 * 1024 * 1024;
+export const WHATSAPP_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+export type WhatsappFile = { data: Uint8Array; filename: string; mimeType: string };
+
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/**
+ * Which XpertApi endpoint suits a file: photos as images (shown inline), PDFs as PDFs, anything
+ * else as a document. Large photos go as documents, which keeps their full quality and size.
+ */
+export function xpertApiFileAction(f: Pick<WhatsappFile, "mimeType" | "data">): "send-image" | "send-pdf" | "send-file" {
+  const type = f.mimeType.toLowerCase().split(";")[0].trim();
+  if (IMAGE_TYPES.has(type) && f.data.byteLength <= WHATSAPP_IMAGE_MAX_BYTES) return "send-image";
+  if (type === "application/pdf") return "send-pdf";
+  return "send-file";
+}
+
+/** A file name safe to show in WhatsApp: no folders, no control characters, at most 120 characters. */
+export function whatsappFilename(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? "";
+  const clean = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (!clean) return "file";
+  if (clean.length <= 120) return clean;
+  const dot = clean.lastIndexOf(".");
+  const ext = dot > 0 && clean.length - dot <= 10 ? clean.slice(dot) : "";
+  return clean.slice(0, 120 - ext.length) + ext;
+}
+
+/**
+ * Send one file through XpertApi as a multipart upload (field "file"), with an optional caption.
+ * The endpoint follows the file type; see xpertApiFileAction.
+ */
+export function xpertApiSendFile(
+  cfg: XpertApiConfig,
+  number: string,
+  file: WhatsappFile,
+  caption = "",
+  fetchImpl: FetchLike = fetch,
+): Promise<SendResult> {
+  if (file.data.byteLength === 0) return Promise.resolve({ status: "failed", error: "xpertapi: the file is empty" });
+  if (file.data.byteLength > WHATSAPP_FILE_MAX_BYTES) {
+    return Promise.resolve({ status: "failed", error: "xpertapi: the file is larger than WhatsApp allows (100 MB)" });
+  }
+  const action = xpertApiFileAction(file);
+  const form = new FormData();
+  form.append("apiKey", cfg.apiKey);
+  form.append("number", number);
+  const text = caption.trim().slice(0, WHATSAPP_CAPTION_MAX);
+  if (text) form.append("caption", text);
+  const name = whatsappFilename(file.filename);
+  form.append("filename", name);
+  form.append("file", new Blob([new Uint8Array(file.data)], { type: file.mimeType || "application/octet-stream" }), name);
+  // uploads take longer than a text: allow a minute plus a second per megabyte
+  return post(cfg, action, form, fetchImpl, 60_000 + Math.ceil(file.data.byteLength / 1_000_000) * 1_000);
 }

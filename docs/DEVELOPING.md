@@ -14,6 +14,7 @@ npm run dev                # http://localhost:3000 (first visit → /setup)
 npm run worker             # background jobs (separate terminal)
 npm run seed:demo          # optional, empty database only: a demo workspace instead of /setup
 npm run whatsapp:test -- 91XXXXXXXXXX   # sends one WhatsApp text through XpertApi (needs XPERTAPI_* in .env)
+npm run whatsapp:test -- 91XXXXXXXXXX --file ./a.pdf "caption"   # sends one file instead
 npm run email:test -- you@example.com    # logs in to the SMTP server and sends one test email (needs SMTP_* in .env)
 npm test                   # unit tests (vitest)
 node tests/e2e/smoke.mjs   # browser smoke test against the dev server

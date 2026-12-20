@@ -429,7 +429,12 @@ notified. Tasks brought in by CSV import do not notify anyone.
 - **WhatsApp** (off by default): messages go to the mobile number on each member's profile (their
   country code plus number). The server sends them one of two ways, chosen in its settings (section 18):
   - **XpertApi**: a plain-text message from the WhatsApp number linked to an XpertApi session, with the
-    title in bold, the text, and a link to the task. Text only for now.
+    title in bold, the text, and a link to the task. Uploaded files follow as their own messages a few
+    seconds later, captioned with the task: photos as pictures, PDFs as PDFs, anything else as a
+    document. A new task's files go with its "New task" message; files added with a comment or a
+    status change (such as completion proof) go with that message. Links are not sent as files, at
+    most 10 files go with one message, and the automatic copies of a repeating task don't resend its
+    files. A file deleted before it goes out is not sent.
   - **Meta's WhatsApp Cloud API**: an approved message template with two variables (title and text)
     from your own WhatsApp Business account. Meta charges per message.
 
@@ -807,8 +812,8 @@ A 2 GB RAM server is plenty for a team of 25–50.
 
 ## 20. Testing
 
-- **191 automated tests** (Vitest) cover repeat rules, time zones, reminders, the morning summary and
-  daily report, delivery retries, webhook signing and address blocking, WhatsApp sending (XpertApi and
+- **202 automated tests** (Vitest) cover repeat rules, time zones, reminders, the morning summary and
+  daily report, delivery retries, webhook signing and address blocking, WhatsApp text and file sending (XpertApi and
   Meta) and email formatting,
   the dashboard maths and links, CSV import and export, team and role rules, who can open files, and
   the API.

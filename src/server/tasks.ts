@@ -296,7 +296,13 @@ export async function createTasks(actor: Actor, input: TaskInput, opts: { silent
     }
     if (!opts.silent)
       for (const t of created)
-        await emitTaskEvent(tx, { settings: actor.settings, event: "task_created", task: lite(t), actorId: actor.userId });
+        await emitTaskEvent(tx, {
+          settings: actor.settings,
+          event: "task_created",
+          task: lite(t),
+          actorId: actor.userId,
+          files: { taskFiles: true },
+        });
     return created;
   });
 }
@@ -571,7 +577,7 @@ export async function changeStatus(actor: Actor, taskId: string, to: TaskStatus,
       })
       .where(eq(tasks.id, t.id))
       .returning();
-    await saveUpdate(
+    const u = await saveUpdate(
       tx,
       actor,
       t.id,
@@ -592,6 +598,7 @@ export async function changeStatus(actor: Actor, taskId: string, to: TaskStatus,
       actorId: actor.userId,
       comment: extras.comment,
       mentionIds: extras.mentionIds,
+      files: extras.attachments?.length ? { updateId: u.id } : undefined,
     });
     return updated;
   });
@@ -610,6 +617,7 @@ export async function addComment(actor: Actor, taskId: string, extras: UpdateExt
       actorId: actor.userId,
       comment: extras.comment,
       mentionIds: extras.mentionIds,
+      files: extras.attachments?.length ? { updateId: u.id } : undefined,
     });
     return u;
   });
