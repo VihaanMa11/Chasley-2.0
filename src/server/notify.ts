@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { deliveries, memberships, notifications, taskWatchers, users, webhooks } from "@/db/schema";
 import { NOTIFY_EVENT_LABEL, type Channel, type Frequency, type NotifyEvent, type WorkspaceSettings } from "@/lib/types";
+import { whatsappReady } from "@/server/channels/whatsapp";
 
 export type Q = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -21,7 +22,7 @@ export type TaskLite = {
 export function channelEnabled(settings: WorkspaceSettings, ch: Channel): boolean {
   if (ch === "email") return settings.notifyEmail;
   if (ch === "push") return settings.notifyPush;
-  return settings.notifyWhatsapp && !!settings.whatsapp?.phoneNumberId;
+  return whatsappReady(settings);
 }
 
 export const taskUrl = (seqNo: number) => `${process.env.APP_URL ?? ""}/tasks/my?task=${seqNo}`;

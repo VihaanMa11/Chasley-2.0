@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { NotificationsForm } from "@/components/settings/notifications-form";
 import { requireCurrent } from "@/lib/current";
 import { can } from "@/lib/permissions";
+import { whatsappProvider } from "@/server/channels/whatsapp";
+import { xpertApiConfig } from "@/server/channels/xpertapi";
 
 export const metadata: Metadata = { title: "Notification settings" };
 
@@ -13,8 +15,12 @@ export default async function NotificationSettingsPage() {
   return (
     <NotificationsForm
       timezone={cur.timezone}
-      // only whether the token exists: its value never leaves the server
-      tokenSet={!!process.env.WHATSAPP_TOKEN}
+      // only which provider sends and whether its secrets exist: their values never leave the server
+      provider={{
+        name: whatsappProvider(),
+        tokenSet: !!process.env.WHATSAPP_TOKEN?.trim(),
+        xpertApiSet: !!xpertApiConfig(),
+      }}
       initial={{
         notifyEmail: s.notifyEmail,
         notifyWhatsapp: s.notifyWhatsapp,

@@ -8,6 +8,7 @@ import { can } from "@/lib/permissions";
 import { CHANNELS, FREQUENCIES, NOTIFY_EVENTS, type NotifyEvent, type WorkspaceSettings } from "@/lib/types";
 import { reminderSchema } from "@/lib/validation";
 import { ActionError, type Actor } from "./actor";
+import { whatsappProvider } from "./channels/whatsapp";
 import type { Q } from "./notify";
 
 // ------------------------------------------------------------------ shared bits
@@ -116,11 +117,12 @@ export const notificationSettingsSchema = z
         .regex(/^([a-z]{2,3}(_[A-Z]{2})?)?$/, "Use a language code such as en or en_US"),
     }),
   })
-  .refine((s) => !s.notifyWhatsapp || s.whatsapp.phoneNumberId, {
+  // Meta needs its phone number ID and template; XpertApi is set up in the environment instead
+  .refine((s) => !s.notifyWhatsapp || whatsappProvider() !== "meta" || s.whatsapp.phoneNumberId, {
     message: "Add the WhatsApp phone number ID, or switch WhatsApp off.",
     path: ["whatsapp", "phoneNumberId"],
   })
-  .refine((s) => !s.notifyWhatsapp || s.whatsapp.templateName, {
+  .refine((s) => !s.notifyWhatsapp || whatsappProvider() !== "meta" || s.whatsapp.templateName, {
     message: "Add the WhatsApp template name, or switch WhatsApp off.",
     path: ["whatsapp", "templateName"],
   });

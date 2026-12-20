@@ -11,6 +11,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "worker": "tsx --env-file-if-exists=.env worker/index.ts",
     "seed:demo": "tsx --env-file-if-exists=.env scripts/seed-demo.ts",
+    "whatsapp:test": "tsx --env-file-if-exists=.env scripts/whatsapp-test.ts",
+    "email:test": "tsx --env-file-if-exists=.env scripts/email-test.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

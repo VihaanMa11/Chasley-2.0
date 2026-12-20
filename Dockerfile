@@ -37,7 +37,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
 COPY worker ./worker
-COPY scripts/seed-demo.ts ./scripts/
+COPY scripts/seed-demo.ts scripts/whatsapp-test.ts scripts/email-test.ts ./scripts/
 COPY drizzle ./drizzle
 USER app
 CMD ["node_modules/.bin/tsx", "worker/index.ts"]

@@ -6,6 +6,7 @@ import { TaskDialogProvider } from "@/components/tasks/task-dialog-context";
 import { WorkspaceProvider, type WorkspaceData } from "@/components/workspace-context";
 import { APP_NAME } from "@/lib/brand";
 import { requireCurrent } from "@/lib/current";
+import { whatsappReady } from "@/server/channels/whatsapp";
 import { unreadNoticeCount } from "@/server/notices";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -85,7 +86,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       attachmentRequired: cur.settings.attachmentRequired,
       imageRequired: cur.settings.imageRequired,
       defaultReminders: cur.settings.defaultReminders,
-      whatsappEnabled: cur.settings.notifyWhatsapp && !!cur.settings.whatsapp?.phoneNumberId,
+      whatsappEnabled: whatsappReady(cur.settings),
     },
   };
 

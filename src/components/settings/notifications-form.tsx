@@ -42,9 +42,18 @@ type Values = {
   whatsapp: { phoneNumberId: string; templateName: string; templateLang: string };
 };
 
-const MASTER: { key: "notifyEmail" | "notifyWhatsapp" | "notifyPush"; channel: Channel; hint: string }[] = [
+type Provider = { name: "xpertapi" | "meta"; tokenSet: boolean; xpertApiSet: boolean };
+
+const master = (provider: Provider): { key: "notifyEmail" | "notifyWhatsapp" | "notifyPush"; channel: Channel; hint: string }[] => [
   { key: "notifyEmail", channel: "email", hint: "Sent to each person's sign-in email." },
-  { key: "notifyWhatsapp", channel: "whatsapp", hint: "Template messages from your WhatsApp Business number (set up below)." },
+  {
+    key: "notifyWhatsapp",
+    channel: "whatsapp",
+    hint:
+      provider.name === "xpertapi"
+        ? "Text messages through XpertApi to the phone number on each person's profile (set up below)."
+        : "Template messages from your WhatsApp Business number (set up below).",
+  },
   { key: "notifyPush", channel: "push", hint: "Alerts on phones and browsers where people turned them on." },
 ];
 
@@ -65,7 +74,7 @@ function Cell({ label, checked, onChange, disabled }: { label: string; checked: 
   );
 }
 
-export function NotificationsForm({ initial, timezone, tokenSet }: { initial: Values; timezone: string; tokenSet: boolean }) {
+export function NotificationsForm({ initial, timezone, provider }: { initial: Values; timezone: string; provider: Provider }) {
   const [v, setV] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [role, setRole] = useState<Role>("admin");
@@ -106,7 +115,8 @@ export function NotificationsForm({ initial, timezone, tokenSet }: { initial: Va
       toast.success("Notification settings saved");
     });
 
-  const waIncomplete = v.notifyWhatsapp && (!v.whatsapp.phoneNumberId || !v.whatsapp.templateName);
+  const xpert = provider.name === "xpertapi";
+  const waIncomplete = !xpert && v.notifyWhatsapp && (!v.whatsapp.phoneNumberId || !v.whatsapp.templateName);
   const tzLabel = timezone.replace(/_/g, " ");
 
   return (
@@ -115,7 +125,7 @@ export function NotificationsForm({ initial, timezone, tokenSet }: { initial: Va
 
       <SettingsCard title="Channels" id="channels" description="The in-app inbox is always on. These switches turn whole channels on or off for everyone.">
         <ul className="divide-y">
-          {MASTER.map((m) => (
+          {master(provider).map((m) => (
             <li key={m.key} className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
               <div>
                 <div className="text-sm font-medium" id={`ch-${m.key}`}>
@@ -276,59 +286,86 @@ export function NotificationsForm({ initial, timezone, tokenSet }: { initial: Va
         </div>
       </SettingsCard>
 
-      <SettingsCard
-        title="WhatsApp Business (Cloud API)"
-        id="whatsapp"
-        description="Messages go out as an approved template from your own WhatsApp Business number."
-      >
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="wa-phone">Phone number ID</Label>
-            <Input
-              id="wa-phone"
-              inputMode="numeric"
-              value={v.whatsapp.phoneNumberId}
-              placeholder="e.g. 105954558954427"
-              onChange={(e) => set("whatsapp", { ...v.whatsapp, phoneNumberId: e.target.value.trim() })}
-            />
+      {xpert ? (
+        <SettingsCard
+          title="WhatsApp (XpertApi)"
+          id="whatsapp"
+          description="Messages go out as plain text from the WhatsApp number linked to your XpertApi session, to the phone number on each person's profile."
+        >
+          <div className="flex items-start gap-2 text-sm">
+            {provider.xpertApiSet ? (
+              <>
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-st-done" />
+                <span>XpertApi is set up on the server.</span>
+              </>
+            ) : (
+              <>
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-st-pending" />
+                <span className="text-muted-foreground">
+                  Not set up yet. Set <code className="rounded bg-muted px-1 font-mono text-xs">XPERTAPI_USER_ID</code>,{" "}
+                  <code className="rounded bg-muted px-1 font-mono text-xs">XPERTAPI_SESSION</code> and{" "}
+                  <code className="rounded bg-muted px-1 font-mono text-xs">XPERTAPI_API_KEY</code> in the server&apos;s environment and
+                  restart the app; the key is never stored in the database. Until then no WhatsApp messages go out.
+                </span>
+              </>
+            )}
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="wa-template">Template name</Label>
-            <Input
-              id="wa-template"
-              value={v.whatsapp.templateName}
-              placeholder="e.g. task_update"
-              onChange={(e) => set("whatsapp", { ...v.whatsapp, templateName: e.target.value.trim() })}
-            />
+        </SettingsCard>
+      ) : (
+        <SettingsCard
+          title="WhatsApp Business (Cloud API)"
+          id="whatsapp"
+          description="Messages go out as an approved template from your own WhatsApp Business number."
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-phone">Phone number ID</Label>
+              <Input
+                id="wa-phone"
+                inputMode="numeric"
+                value={v.whatsapp.phoneNumberId}
+                placeholder="e.g. 105954558954427"
+                onChange={(e) => set("whatsapp", { ...v.whatsapp, phoneNumberId: e.target.value.trim() })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-template">Template name</Label>
+              <Input
+                id="wa-template"
+                value={v.whatsapp.templateName}
+                placeholder="e.g. task_update"
+                onChange={(e) => set("whatsapp", { ...v.whatsapp, templateName: e.target.value.trim() })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-lang">Template language</Label>
+              <Input
+                id="wa-lang"
+                value={v.whatsapp.templateLang}
+                placeholder="en"
+                onChange={(e) => set("whatsapp", { ...v.whatsapp, templateLang: e.target.value.trim() })}
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="wa-lang">Template language</Label>
-            <Input
-              id="wa-lang"
-              value={v.whatsapp.templateLang}
-              placeholder="en"
-              onChange={(e) => set("whatsapp", { ...v.whatsapp, templateLang: e.target.value.trim() })}
-            />
+          <div className="mt-3 flex items-start gap-2 text-sm">
+            {provider.tokenSet ? (
+              <>
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-st-done" />
+                <span>The access token is set on the server.</span>
+              </>
+            ) : (
+              <>
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-st-pending" />
+                <span className="text-muted-foreground">
+                  No access token yet. Set <code className="rounded bg-muted px-1 font-mono text-xs">WHATSAPP_TOKEN</code> in the server&apos;s environment
+                  and restart the app; it is never stored in the database.
+                </span>
+              </>
+            )}
           </div>
-        </div>
-        <div className="mt-3 flex items-start gap-2 text-sm">
-          {tokenSet ? (
-            <>
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-st-done" />
-              <span>The access token is set on the server.</span>
-            </>
-          ) : (
-            <>
-              <CircleAlert className="mt-0.5 size-4 shrink-0 text-st-pending" />
-              <span className="text-muted-foreground">
-                No access token yet. Set <code className="rounded bg-muted px-1 font-mono text-xs">WHATSAPP_TOKEN</code> in the server&apos;s environment
-                and restart the app; it is never stored in the database.
-              </span>
-            </>
-          )}
-        </div>
-        {waIncomplete && <p className="mt-2 text-sm text-destructive">WhatsApp is switched on: add the phone number ID and template name.</p>}
-      </SettingsCard>
+          {waIncomplete && <p className="mt-2 text-sm text-destructive">WhatsApp is switched on: add the phone number ID and template name.</p>}
+        </SettingsCard>
+      )}
 
       <div
         className={cn(

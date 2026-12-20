@@ -54,7 +54,7 @@ This document describes everything the app does, as built. For installing it see
 | Views | My Tasks, Delegated, In Loop, All Tasks, Deleted; list, kanban and calendar layouts; filters, saved filters, search |
 | Dashboard | Counts, percentages and an on-time score per person, category, tag, group, day and month, with charts and CSV download |
 | Reminders | Per-task reminders, a morning summary of pending work, an optional end-of-day report for managers |
-| Channels | In-app inbox, email, WhatsApp (Meta Cloud API), browser push, webhooks |
+| Channels | In-app inbox, email, WhatsApp (XpertApi text or Meta Cloud API), browser push, webhooks |
 | People | Admin, Manager, Team Member and custom roles; a permission grid with scopes; reporting lines |
 | Extras | Groups (shared boards), task templates, activity feed, holidays, company links, idea board, notice board |
 | Data | CSV import of tasks and members, CSV export of tasks, task logs, reports, members and ideas; REST API |
@@ -426,9 +426,16 @@ notified. Tasks brought in by CSV import do not notify anyone.
   button.
 - **Browser push** (on by default once the server has push keys): each person turns it on per device
   from their profile. Works on desktop and Android browsers, and on iPhone after "Add to Home Screen".
-- **WhatsApp** (off by default): uses your own WhatsApp Business account on Meta's Cloud API and an
-  approved message template with two variables (title and text). Messages go to each member's mobile
-  number. Meta charges per message.
+- **WhatsApp** (off by default): messages go to the mobile number on each member's profile (their
+  country code plus number). The server sends them one of two ways, chosen in its settings (section 18):
+  - **XpertApi**: a plain-text message from the WhatsApp number linked to an XpertApi session, with the
+    title in bold, the text, and a link to the task. Text only for now.
+  - **Meta's WhatsApp Cloud API**: an approved message template with two variables (title and text)
+    from your own WhatsApp Business account. Meta charges per message.
+
+  If sending fails because the session is offline, the key is wrong or the service is down, the app
+  tries again later (see "Delivery and retries" below). Settings → Notifications shows which way is in use and
+  whether it is set up.
 - **Webhooks**: send task events to another system (section 16).
 
 Under **Settings → Notifications** the admin chooses which channels each event uses (email and push for
@@ -585,7 +592,7 @@ rights. Team members see it by default, but only the Categories and Tags pages.
 | Categories | Create category / tag | Name (60 characters), colour, optional parent, order, usage counts. Deleting hides it from new tasks; existing tasks keep it |
 | Tags | Create category / tag | Name (40 characters, unique), colour |
 | Holidays | Workspace settings to edit | See section 7 |
-| Notifications | Workspace settings | Email / push / WhatsApp switches, morning summary on/off and time, daily report on/off and time, default reminders for new tasks, channels per event, limits by role and frequency, WhatsApp Business details (phone number ID, template name, language) |
+| Notifications | Workspace settings | Email / push / WhatsApp switches, morning summary on/off and time, daily report on/off and time, default reminders for new tasks, channels per event, limits by role and frequency, WhatsApp Business details (phone number ID, template name, language; only when Meta sends) |
 | Roles & permissions | Workspace settings | The permission grid and custom roles (section 10) |
 | Integrations | Webhooks / API keys | Webhooks and API keys (section 16) |
 | Import & export | Import, or an Export scope | Section 15 |
@@ -708,7 +715,7 @@ result. For safety, webhooks cannot point at private or internal network address
 | Web app | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui components |
 | Database | PostgreSQL 17, accessed through Drizzle ORM (30 tables, one migration) |
 | Background worker | A separate Node process that runs every 30 seconds |
-| Email / push / WhatsApp | nodemailer (SMTP), web-push (VAPID), Meta WhatsApp Cloud API |
+| Email / push / WhatsApp | nodemailer (SMTP), web-push (VAPID), XpertApi or Meta WhatsApp Cloud API |
 | Charts, dates, CSV | Recharts, Luxon, PapaParse |
 | HTTPS | Caddy (automatic certificates) |
 
@@ -763,7 +770,9 @@ A 2 GB RAM server is plenty for a team of 25–50.
 | `DOMAIN` | Domain for automatic HTTPS |
 | `APP_PORT` | Local port when using your own proxy (default 3000) |
 | `UPLOAD_DIR`, `UPLOAD_MAX_MB` | Where files are stored, and the size limit (default 25 MB) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email sending |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email sending through any SMTP service, for example Cloudflare Email Service (`smtp.mx.cloudflare.net`, port 465, user `api_token`, an API token as the password) |
+| `WHATSAPP_PROVIDER` | `xpertapi` or `meta`; empty picks XpertApi when its key is set |
+| `XPERTAPI_USER_ID`, `XPERTAPI_SESSION`, `XPERTAPI_API_KEY` | XpertApi account, WhatsApp session and key (`XPERTAPI_BASE_URL` defaults to https://api.xpertapi.in) |
 | `WHATSAPP_TOKEN` | Meta WhatsApp Cloud API access token |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Browser push keys (`npx web-push generate-vapid-keys`) |
 | `WEBHOOK_ALLOW_PRIVATE` | Allow webhooks to internal addresses (default false) |
@@ -798,8 +807,9 @@ A 2 GB RAM server is plenty for a team of 25–50.
 
 ## 20. Testing
 
-- **174 automated tests** (Vitest) cover repeat rules, time zones, reminders, the morning summary and
-  daily report, delivery retries, webhook signing and address blocking, WhatsApp and email formatting,
+- **191 automated tests** (Vitest) cover repeat rules, time zones, reminders, the morning summary and
+  daily report, delivery retries, webhook signing and address blocking, WhatsApp sending (XpertApi and
+  Meta) and email formatting,
   the dashboard maths and links, CSV import and export, team and role rules, who can open files, and
   the API.
 - **Browser smoke test** (`tests/e2e/smoke.mjs`): setup, sign-in, one-off and repeating tasks, the drawer,

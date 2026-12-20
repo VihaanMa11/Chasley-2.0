@@ -1,6 +1,27 @@
+import type { WorkspaceSettings } from "@/lib/types";
 import { errorCode, messageOf, type ChannelSender } from "./types";
+import { whatsappText, xpertApiConfig, xpertApiSendText } from "./xpertapi";
 
 export const WHATSAPP_API = "https://graph.facebook.com/v21.0";
+
+export type WhatsappProvider = "xpertapi" | "meta";
+
+/** WHATSAPP_PROVIDER when set; otherwise XpertApi if its key is set, else Meta's Cloud API. */
+export function whatsappProvider(env: Record<string, string | undefined> = process.env): WhatsappProvider {
+  const p = env.WHATSAPP_PROVIDER?.trim().toLowerCase();
+  if (p === "xpertapi" || p === "meta") return p;
+  return env.XPERTAPI_API_KEY?.trim() ? "xpertapi" : "meta";
+}
+
+/** Whether the provider is set up: XpertApi's account, session and key, or Meta's phone number ID. */
+export function whatsappConfigured(settings: WorkspaceSettings, env: Record<string, string | undefined> = process.env): boolean {
+  return whatsappProvider(env) === "xpertapi" ? !!xpertApiConfig(env) : !!settings.whatsapp?.phoneNumberId;
+}
+
+/** WhatsApp messages go out only when the workspace switched the channel on and the provider is set up. */
+export function whatsappReady(settings: WorkspaceSettings, env: Record<string, string | undefined> = process.env): boolean {
+  return settings.notifyWhatsapp && whatsappConfigured(settings, env);
+}
 
 /** E.164 digits for a user: country code + national number, digits only. null when unusable. */
 export function whatsappRecipient(countryCode: string | null | undefined, phone: string | null | undefined): string | null {
@@ -46,7 +67,20 @@ export function buildWhatsappMessage(
   };
 }
 
-export const sendWhatsapp: ChannelSender = async (d, ctx) => {
+/** Plain text through XpertApi. */
+export const sendWhatsappXpertApi: ChannelSender = async (d, ctx) => {
+  const cfg = xpertApiConfig();
+  if (!cfg) return { status: "skipped", reason: "WhatsApp (XpertApi) is not configured" };
+  const to = whatsappRecipient(ctx.user?.countryCode, ctx.user?.phone);
+  if (!to) return { status: "skipped", reason: "recipient has no usable phone number" };
+  return xpertApiSendText(cfg, to, whatsappText(messageOf(d)));
+};
+
+export const sendWhatsapp: ChannelSender = (d, ctx) =>
+  whatsappProvider() === "xpertapi" ? sendWhatsappXpertApi(d, ctx) : sendWhatsappMeta(d, ctx);
+
+/** An approved template through Meta's WhatsApp Cloud API. */
+export const sendWhatsappMeta: ChannelSender = async (d, ctx) => {
   const token = process.env.WHATSAPP_TOKEN?.trim();
   const wa = ctx.settings.whatsapp;
   if (!token || !wa?.phoneNumberId || !wa.templateName) return { status: "skipped", reason: "WhatsApp is not configured" };

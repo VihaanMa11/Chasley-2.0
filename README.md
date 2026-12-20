@@ -53,10 +53,29 @@ docker compose run --rm worker node_modules/.bin/tsx scripts/seed-demo.ts
 
 ### Email, WhatsApp and push
 
-- **Email**: fill the `SMTP_*` settings (any provider: Amazon SES, Zoho, Google Workspace, your own).
-- **WhatsApp**: needs your own WhatsApp Business account on Meta's Cloud API and an approved message
-  template. Put the access token in `WHATSAPP_TOKEN`; set the phone number id and template under
-  Settings → Notifications. Meta charges per message.
+- **Email**: fill the `SMTP_*` settings (any provider: Cloudflare Email Service, Amazon SES, Zoho, Google
+  Workspace, your own). For Cloudflare, onboard your domain under Email Service → Email Sending, then use
+  host `smtp.mx.cloudflare.net`, port `465`, `SMTP_SECURE=true`, user `api_token`, and a Cloudflare API
+  token with **Email Sending: Edit** as the password. On Cloudflare's free Workers plan it only sends to
+  verified destination addresses; Workers Paid sends to anyone. Check the settings with one email:
+
+  ```bash
+  docker compose run --rm worker node_modules/.bin/tsx scripts/email-test.ts you@example.com
+  ```
+- **WhatsApp**, either of two ways, then switch it on under Settings → Notifications. Messages go to the
+  mobile number on each person's profile.
+  - **XpertApi** (plain text): put the user ID and session name from your XpertApi send URL, and your API
+    key, in `XPERTAPI_USER_ID`, `XPERTAPI_SESSION` and `XPERTAPI_API_KEY`. Check it by sending yourself one
+    message (country code first, digits only):
+
+    ```bash
+    docker compose run --rm worker node_modules/.bin/tsx scripts/whatsapp-test.ts 91XXXXXXXXXX
+    ```
+
+  - **Meta's WhatsApp Cloud API** (template messages): needs your own WhatsApp Business account and an
+    approved message template. Put the access token in `WHATSAPP_TOKEN`, set `WHATSAPP_PROVIDER=meta`
+    if XpertApi keys are also present, and set the phone number id and template under
+    Settings → Notifications. Meta charges per message.
 - **Browser push**: run `npx web-push generate-vapid-keys` once, put the keys in `.env`, rebuild. People
   turn it on from their profile. Works on Android and desktop browsers; on iPhone, after "Add to Home Screen".
 
